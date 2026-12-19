@@ -8,8 +8,22 @@ import { randomUUID } from 'node:crypto'
 import { User, Product, Order, publicUser } from './models.js'
 const app=express()
 app.disable('x-powered-by'); app.use(helmet()); app.use(express.json({limit:'100kb'})); app.use(cookieParser())
-// Require same-origin browser requests for state-changing operations.
-app.use((req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.get('origin')){const origin=new URL(req.get('origin'));if(origin.host!==req.get('host')) return res.status(403).json({error:'Invalid origin'})}next()})
+// A Vercel rewrite may change Host; do not trust forwarded host headers.
+const allowedOrigins = new Set([
+  'https://parvati-satish.vercel.app',
+  ...(process.env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+])
+app.use((req, res, next) => {
+  const origin = req.get('origin')
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !origin) return next()
+  try {
+    const parsed = new URL(origin)
+    // Reject malformed origins, paths and credentials.
+    if (['http:', 'https:'].includes(parsed.protocol) && parsed.origin === origin &&
+        (parsed.host === req.get('host') || allowedOrigins.has(origin))) return next()
+  } catch { /* Invalid Origin values are rejected below. */ }
+  return res.status(403).json({ error: 'Invalid origin' })
+})
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next)
 const session=wrap(async(req,res,next)=>{try {const token=req.cookies.session;if(token){const data=jwt.verify(token,process.env.JWT_SECRET);req.user=await User.findById(data.sub)}}catch{} next()})
 const required=(req,res,next)=>req.user?next():res.status(401).json({error:'Please sign in'})
