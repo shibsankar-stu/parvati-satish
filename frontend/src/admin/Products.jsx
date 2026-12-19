@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '../utils/api'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCatalog } from '../context/CatalogContext'
 import { categories } from '../data/categories'
@@ -14,9 +15,8 @@ const blank = {
   price: '',
   originalPrice: '',
   stock: '',
-  sku: '',
   description: '',
-  image: '',
+  images: [],
 }
 
 export default function AdminProducts() {
@@ -26,6 +26,16 @@ export default function AdminProducts() {
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(blank)
   const [confirmId, setConfirmId] = useState(null)
+  const [imageFile, setImageFile] = useState(null)
+  const [preview, setPreview] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!imageFile) { setPreview(''); return }
+    const url = URL.createObjectURL(imageFile)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [imageFile])
 
   const list = useMemo(
     () =>
@@ -38,10 +48,12 @@ export default function AdminProducts() {
   const openNew = () => {
     setEditing('new')
     setForm(blank)
+    setImageFile(null)
   }
 
   const openEdit = (p) => {
     setEditing(p.id)
+    setImageFile(null)
     setForm({
       name: p.name,
       category: p.category,
@@ -49,9 +61,8 @@ export default function AdminProducts() {
       price: p.price,
       originalPrice: p.originalPrice,
       stock: p.stock,
-      sku: p.sku || '',
       description: p.description || '',
-      image: p.images?.[0] || '',
+      images: p.images || [],
     })
   }
 
@@ -60,25 +71,41 @@ export default function AdminProducts() {
       toast.error('Name and price are required.')
       return
     }
-    const cat = categories.find((c) => c.slug === form.categorySlug)
-    const payload = {
-      ...form,
-      category: cat?.name || form.category,
-      price: Number(form.price),
-      originalPrice: Number(form.originalPrice || form.price),
-      stock: Number(form.stock || 0),
-      images: form.image ? [form.image] : [],
-    }
+    if (saving) return
+    setSaving(true)
     try {
-    if (editing === 'new') {
-      await addProduct(payload)
-      toast.success('Product added')
-    } else {
-      await updateProduct(editing, payload)
-      toast.success('Product updated')
+      let images = form.images
+      if (imageFile) {
+        const uploaded = await api('/product-images', {
+          method: 'POST', body: imageFile, headers: { 'Content-Type': imageFile.type },
+        })
+        images = [uploaded.url, ...form.images.slice(1)]
+        // If saving the product fails, keep the uploaded image for a retry.
+        setForm((current) => ({ ...current, images }))
+        setImageFile(null)
+      }
+      const cat = categories.find((c) => c.slug === form.categorySlug)
+      const payload = {
+        ...form,
+        category: cat?.name || form.category,
+        price: Number(form.price),
+        originalPrice: Number(form.originalPrice || form.price),
+        stock: Number(form.stock || 0),
+        images,
+      }
+      if (editing === 'new') {
+        await addProduct(payload)
+        toast.success('Product added')
+      } else {
+        await updateProduct(editing, payload)
+        toast.success('Product updated')
+      }
+      setEditing(null)
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setSaving(false)
     }
-    setEditing(null)
-    } catch (error) { toast.error(error.message) }
   }
 
   return (
@@ -165,15 +192,15 @@ export default function AdminProducts() {
 
       <Modal
         open={Boolean(editing)}
-        onClose={() => setEditing(null)}
+        onClose={() => { if (!saving) setEditing(null) }}
         title={editing === 'new' ? 'Add product' : 'Edit product'}
         footer={
           <>
-            <button type="button" onClick={() => setEditing(null)} className="rounded-full px-4 py-2 text-sm">
+            <button type="button" disabled={saving} onClick={() => setEditing(null)} className="rounded-full px-4 py-2 text-sm">
               Cancel
             </button>
-            <button type="button" onClick={save} className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-cream">
-              Save
+            <button type="button" disabled={saving} onClick={save} className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
+              {saving ? 'Saving...' : 'Save'}
             </button>
           </>
         }
@@ -215,13 +242,29 @@ export default function AdminProducts() {
             </label>
           </div>
           <label>
-            SKU
-            <input className="mt-1 w-full rounded-xl border border-stone px-3 py-2" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
+            Product image
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={saving}
+              className="mt-1 w-full rounded-xl border border-stone px-3 py-2"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (!file) return
+                if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+                  toast.error('Choose a JPEG, PNG or WebP image up to 2 MB.')
+                  event.target.value = ''
+                  setImageFile(null)
+                  return
+                }
+                setImageFile(file)
+              }}
+            />
+            <span className="mt-1 block text-xs text-muted">JPEG, PNG or WebP, maximum 2 MB.</span>
           </label>
-          <label>
-            Image URL
-            <input className="mt-1 w-full rounded-xl border border-stone px-3 py-2" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} />
-          </label>
+          {(preview || form.images[0]) && (
+            <img src={preview || form.images[0]} alt="Product preview" className="h-28 w-28 rounded-xl border border-stone object-cover" />
+          )}
           <label>
             Description
             <textarea rows={3} className="mt-1 w-full rounded-xl border border-stone px-3 py-2" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
