@@ -295,7 +295,7 @@ export default function AdminProducts() {
           </>
         }
       >
-        <p className="text-sm text-muted">This removes it from the demo catalogue stored in this browser.</p>
+        <p className="text-sm text-muted">This removes the product from the catalogue.</p>
       </Modal>
     </div>
   )

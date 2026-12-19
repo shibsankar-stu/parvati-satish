@@ -17,7 +17,7 @@ export const faqs = [
   },
   {
     q: 'Can I pay on delivery?',
-    a: 'Cash on delivery is available on most pin codes. UPI and card are simulated in this demo and ready for a live gateway.',
+    a: 'Cash on delivery is available at checkout. Online payments by UPI or card are not currently available.',
   },
   {
     q: 'How long does delivery take?',
