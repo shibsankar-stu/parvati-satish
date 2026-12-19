@@ -46,7 +46,7 @@ export default function Dashboard() {
   return (
     <div>
       <h1 className="font-display text-3xl">Dashboard</h1>
-      <p className="mt-1 text-sm text-muted">A live snapshot of the demo store.</p>
+      <p className="mt-1 text-sm text-muted">An overview of your store.</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map((c) => (
           <Link key={c.label} to={c.to} className="rounded-2xl border border-stone bg-white p-4 transition hover:border-copper">
