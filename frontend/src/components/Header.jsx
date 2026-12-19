@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { ChevronDown, Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react'
 import Logo from './common/Logo'
@@ -36,6 +37,27 @@ export default function Header() {
     setMobile(false)
     setSearchOpen(false)
   }, [location.pathname, location.search])
+
+  useEffect(() => {
+    if (!mobile) return
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMobile(false)
+    }
+    const desktop = window.matchMedia('(min-width: 1024px)')
+    const onViewportChange = (event) => {
+      if (event.matches) setMobile(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    desktop.addEventListener('change', onViewportChange)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', onKeyDown)
+      desktop.removeEventListener('change', onViewportChange)
+    }
+  }, [mobile])
 
   return (
     <header className={`sticky top-0 z-50 transition ${scrolled ? 'bg-cream/95 shadow-sm backdrop-blur' : 'bg-cream'}`}>
@@ -153,10 +175,10 @@ export default function Header() {
         </div>
       )}
 
-      {mobile && (
-        <div className="fixed inset-0 z-[60] lg:hidden">
+      {mobile && createPortal(
+        <div className="fixed inset-0 z-[60] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <button type="button" className="absolute inset-0 bg-ink/40" onClick={() => setMobile(false)} aria-label="Close menu" />
-          <div className="absolute inset-y-0 left-0 flex w-[min(86vw,340px)] flex-col bg-cream shadow-2xl animate-slide-in-left">
+          <div className="absolute inset-y-0 left-0 flex w-[min(86vw,340px)] flex-col overflow-y-auto overscroll-contain bg-cream shadow-2xl animate-slide-in-left">
             <div className="flex items-center justify-between border-b border-stone px-4 py-4">
               <Logo />
               <button type="button" onClick={() => setMobile(false)} className="rounded-full p-2 hover:bg-sand" aria-label="Close">
@@ -169,6 +191,7 @@ export default function Header() {
                   key={item.to}
                   to={item.to}
                   end={item.to === '/'}
+                  onClick={() => setMobile(false)}
                   className={({ isActive }) =>
                     `rounded-xl px-3 py-3 text-base ${isActive ? 'bg-sand text-copper' : 'text-ink'}`
                   }
@@ -178,24 +201,25 @@ export default function Header() {
               ))}
               <p className="mt-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted">Aisles</p>
               {categories.slice(0, 6).map((c) => (
-                <Link key={c.id} to={`/categories/${c.slug}`} className="rounded-xl px-3 py-2 text-sm text-ink-soft">
+                <Link key={c.id} to={`/categories/${c.slug}`} onClick={() => setMobile(false)} className="rounded-xl px-3 py-2 text-sm text-ink-soft">
                   {c.name}
                 </Link>
               ))}
             </nav>
             <div className="mt-auto space-y-2 border-t border-stone p-4 text-sm">
               <p className="text-muted">{isAuthenticated ? `Signed in as ${user.name}` : 'Welcome to Parvati Enterprise'}</p>
-              <Link to={isAuthenticated ? '/account' : '/login'} className="block font-medium text-copper">
+              <Link to={isAuthenticated ? '/account' : '/login'} onClick={() => setMobile(false)} className="block font-medium text-copper">
                 {isAuthenticated ? 'My account' : 'Login / Register'}
               </Link>
               {isAdmin && (
-                <Link to="/admin/dashboard" className="block font-medium text-ink">
+                <Link to="/admin/dashboard" onClick={() => setMobile(false)} className="block font-medium text-ink">
                   Admin dashboard
                 </Link>
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </header>
   )
